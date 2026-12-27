@@ -34,12 +34,14 @@ abstract class AdminTestSupport {
     @Autowired MemberRepository members;
     @Autowired RoleRepository roles;
     @Autowired PasswordEncoder passwords;
+    @Autowired com.nextportal.common.dataset.repository.DatasetRepository datasets;
+    @Autowired com.nextportal.common.dataset.repository.DatasetReviewRepository datasetReviews;
     @MockitoBean SessionStore sessions;
     final Map<String, SessionStore.Session> state = new ConcurrentHashMap<>();
     Member admin;
 
     @BeforeEach void setup() {
-        members.deleteAll(); state.clear();
+        datasetReviews.deleteAll(); datasets.deleteAll(); members.deleteAll(); state.clear();
         roles.deleteAll(roles.findAll().stream().filter(value -> value.getCode().startsWith("TEST_")).toList());
         admin = member("admin@example.com", "ADMIN");
         doAnswer(call -> { state.put(call.getArgument(0), new SessionStore.Session(call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4), call.getArgument(5))); return null; })

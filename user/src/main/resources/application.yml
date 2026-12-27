@@ -5,3 +5,7 @@ spring:
     import: classpath:portal-common.yml
 server:
   port: ${portal.ports.user:8081}
+
+portal:
+  docs:
+    refresh-cookie-name: portal_user_refresh

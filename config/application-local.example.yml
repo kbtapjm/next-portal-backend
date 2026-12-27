@@ -18,8 +18,10 @@ portal:
   security:
     secret: "" # local-jwt-secret
     allowed-origins:
-      - "http://localhost:3000"
-      - "http://localhost:3001"
+      - "http://localhost:4000"
+      - "http://localhost:4001"
+      - "http://127.0.0.1:4000"
+      - "http://127.0.0.1:4001"
       - "http://localhost:${server.port}"
       - "http://127.0.0.1:${server.port}"
     secure-cookie: false

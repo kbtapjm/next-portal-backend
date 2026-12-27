@@ -49,9 +49,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml")
                     .access((authentication, context) -> new AuthorizationDecision(documentationEnabled))
-                .requestMatchers(HttpMethod.POST, "/api/admin/auth/login", "/api/admin/auth/refresh").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/admin/auth/login", "/api/admin/auth/refresh", "/api/user/auth/login", "/api/user/auth/refresh").permitAll()
                 .requestMatchers("/actuator/health", "/api/public/**").permitAll()
                 .requestMatchers("/api/admin/**").hasAuthority("admin:access")
+                .requestMatchers("/api/user/**").hasAuthority("portal:access")
                 .anyRequest().denyAll())
             .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(token -> {
                 var session = Optional.ofNullable(token.getClaimAsString("sid")).flatMap(sessions::find)

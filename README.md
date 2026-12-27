@@ -19,7 +19,7 @@
 | `common` | Entity, enum, JPA Repository, Querydsl 조회, Flyway 마이그레이션 | 아니요 |
 | `api` | 공통 웹 오류, JWT, Redis 세션, Spring Security 라이브러리 | 아니요 |
 | `admin` | 관리자 인증과 사용자 관리 API. 기본 포트 8080 | 예 |
-| `user` | 사용자 API 시작점. 기본 포트 8081 | 예 |
+| `user` | 사용자 인증·데이터 카탈로그·본인 데이터셋 API. 기본 포트 8081 | 예 |
 | `batch` | Spring Batch 실행 프로젝트. 실제 Job은 후속 구현 | 예 |
 
 ```text
@@ -157,6 +157,14 @@ java -jar admin/build/libs/admin-0.1.0-SNAPSHOT.jar --spring.profiles.active=pro
 - BCrypt(12), 이메일 소문자 정규화, 입력 검증, 유일성 제약, 낙관적 잠금
 - 자기 계정의 관리자 권한 해제·비활성화 차단
 
+### 포탈 메뉴
+
+V4 마이그레이션은 기존 2단계 메뉴를 `portal_admin_menu`에 등록하고 ADMIN에 `menu:manage`를 부여합니다. ADMIN의 권한 버전이 변경되어 기존 세션은 다시 로그인해야 합니다.
+`GET /api/admin/menus`는 노출 설정과 계정 권한을 적용한 그룹과 하위 메뉴를 반환합니다. 숨긴 메뉴도 API 인가는 그대로 적용됩니다.
+V5는 기존 설정을 유지하면서 포탈 구분과 화면 코드를 추가합니다. 사용자 포탈은 `GET /api/user/menus`에서 계정별 메뉴를 조회합니다. 메뉴의 `screenCode`가 null이면 그룹이며, 하위 화면은 `parentCode`로 그룹을 참조합니다. 사용자 포탈의 단독 화면은 `parentCode`가 null입니다.
+
+`GET /api/admin/menus/settings?portal=ADMIN` 또는 `?portal=USER`로 숨긴 항목을 포함한 전체 구성을 조회합니다. 기본값은 ADMIN입니다. POST는 그룹 또는 화면을 등록하며 코드는 포탈 전체에서 고유해야 합니다. PUT은 해당 포탈의 모든 항목과 버전을 `items`로 받습니다. 같은 그룹에서 순서가 중복되거나 다른 포탈의 그룹을 참조하면 400, 이미 변경된 버전으로 저장하면 409를 반환합니다.
+
 ### 역할과 세부 권한
 
 사용자는 여러 역할을 가질 수 있고, 역할에 부여된 세부 권한의 합집합으로 접근을
@@ -179,14 +187,16 @@ SHA-256 해시, 사용자 ID·인증 버전·역할 권한 버전 지문을 TTL�
 접근을 차단합니다. Refresh 토큰은 HttpOnly / SameSite=Strict 쿠키로 전달합니다.
 
 로그인·Refresh API에는 허용 목록과 일치하는 `Origin` 헤더가 필요합니다. 로컬 기본값은
-`http://localhost:3000`, `http://localhost:3001` 및 현재 Swagger 서버 출처입니다.
+`http://localhost:4000`, `http://localhost:4001` 및 현재 Swagger 서버 출처입니다.
 나머지 관리자 API는 Bearer JWT, `admin:access`와 작업별 세부 권한을 요구합니다.
 Redis 키는 `next-portal:session:{sid}` 형식입니다.
 
-사용자 회원가입·로그인·데이터 검색, 실제 Batch Job과 메타데이터 DDL, 로그인 시도 제한,
+사용자 공개 회원가입, 실제 Batch Job과 Batch 메타데이터 DDL, 로그인 시도 제한,
 비밀번호 재설정·감사 로그는 아직 구현하지 않았습니다.
 
 ## 작성 원칙과 검증
+
+새 채팅에서도 적용할 작업 규칙은 [AGENTS.md](AGENTS.md)에 정리합니다.
 
 Record는 DTO·응답·설정에 유지합니다. 서비스·컨트롤러의 단순 주입은
 `@RequiredArgsConstructor`, Entity는 필요한 `@Getter`와 보호된 `@NoArgsConstructor`만
@@ -203,6 +213,10 @@ DTO 이름은 **도메인 + 작업 + Request/Response** 순서로 작성합니�
 컨트롤러에는 매핑과 서비스 호출을 두고, 메서드 사이에는 빈 줄을 넣습니다.
 긴 애너테이션·매개변수·메서드 체인은 여러 줄로 정리합니다.
 서비스 내부에서만 사용하는 결과·세션 Record는 관련 클래스 안에 유지할 수 있습니다.
+
+단순 응답 매핑은 `MemberResponse.from(member)` 안에서 `new MemberResponse(...)`로
+생성하는 방식을 기본으로 합니다. Builder는 필드가 많거나 선택적으로 조립해야 할 때
+필요성을 검토하며, 모든 응답 DTO에 일괄 적용하지 않습니다.
 
 패키지는 기능별로 묶고 그 안에서 계층을 나눕니다. 공통 Entity·Repository는 `common`에,
 관리자 기능의 Controller·Service·DTO는 `admin`에 배치합니다. Entity와 관련 enum은
@@ -250,3 +264,24 @@ $env:ENABLE_REDIS_TESTS='true'
 Redis 저장소를 대체합니다. 선택 Redis 테스트는 테스트 전용 UUID 키만 사용하고 삭제합니다.
 실제 MariaDB 연결은 별도로 기동해 확인하세요. MariaDB 13.0.2에서 초기 연결·마이그레이션을
 검증했으나, 현재 Flyway는 MariaDB 11.7까지 검증되었다는 경고를 출력합니다.
+
+
+## 데이터 카탈로그
+
+데이터셋 메타데이터·컬럼 명세·태그·카테고리 수동 등록, 사용자 신청과 관리자 승인·반려,
+본인 등록 내역, 승인된 카탈로그 검색·상세를 구현했습니다. 사용자 포털 로그인은 기존 Redis 세션·권한 검증을 공유합니다.
+일반 사용자의 수정은 재승인을 요구하며 미승인 자료·검토 이력은 소유자와 허용된 관리자에게만 제공합니다.
+신규 테이블과 권한은 Flyway V3에 추가하며 ADMIN·USER의 기존 세션은 재로그인이 필요합니다.
+실제 로컬 portal DB에 V3 적용·스키마 검증을 완료했고 한국은행 기준금리 변경 이력의 예시 메타데이터를 등록했습니다.
+
+정책·API·모듈·후속 범위는 [데이터 카탈로그](docs/catalog.md), 작업별 권한은 [인가 정책](docs/authorization.md)을 참고하세요.
+사용자용 OpenAPI는 `docs/openapi-user.json`에 있으며 원본 데이터 수집·다운로드·분석은 후속 범위입니다.
+
+검증: 전체 Gradle build, 백엔드 테스트 24개 통과(선택 Redis 테스트 1개는 기본 실행에서 건너뜀),
+실제 MariaDB·Redis와 관리자·사용자 화면 연결 및 등록·승인·재승인 흐름을 확인했습니다.
+
+
+로컬 프론트엔드 기본 포트는 Windows 예약 범위를 피해 관리자 4000·사용자 4001입니다.
+기존 `config/application-local.yml`의 `portal.security.allowed-origins`에
+http://localhost:4000, http://localhost:4001, http://127.0.0.1:4000, http://127.0.0.1:4001을 추가하세요.
+실행 중인 IntelliJ API 서버는 YAML 변경 후 재시작해야 적용됩니다. API 포트 8080·로컬 사용자 18081은 유지합니다.
